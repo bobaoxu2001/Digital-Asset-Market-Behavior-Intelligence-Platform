@@ -40,32 +40,8 @@ jobs:
         # Tests are pure-Python and do not require .env or live APIs.
         run: pytest tests/ -v --maxfail=1
 
-      - name: Dashboard import smoke test
-        # Confirm every dashboard page is importable without running Streamlit.
-        # We don't render (no headless browser); we only verify imports + no
-        # syntax errors. Pages call st.set_page_config at import time, which
-        # works fine outside a Streamlit runtime context.
-        run: |
-          python - <<'PY'
-          import importlib, sys, pathlib
-          ROOT = pathlib.Path('.').resolve()
-          sys.path.insert(0, str(ROOT))
-          import streamlit as st  # noqa: F401
-          # Import each page module
-          page_dir = ROOT / 'dashboard' / 'pages'
-          for f in sorted(page_dir.glob('*.py')):
-              modname = f"dashboard.pages.{f.stem}"
-              try:
-                  importlib.import_module(modname)
-                  print(f"[ok]   {modname}")
-              except SystemExit:
-                  # Streamlit's st.stop() raises SystemExit; that's expected when
-                  # processed parquet files are absent in CI.
-                  print(f"[stop] {modname} (expected: no processed data in CI)")
-              except Exception as e:
-                  print(f"[FAIL] {modname}: {e!r}")
-                  raise
-          PY
+      - name: Render the dashboard with bundled sample data
+        run: python -m scripts.check_dashboard
 
       - name: Confirm .env not in repo
         run: |
