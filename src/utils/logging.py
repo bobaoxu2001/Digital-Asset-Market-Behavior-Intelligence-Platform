@@ -9,8 +9,9 @@ _KEY_PATTERN = re.compile(r"(api[_-]?key|apikey|x-cg-demo-api-key)=([^&\s]+)", r
 
 class _SecretFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        if isinstance(record.msg, str):
-            record.msg = _KEY_PATTERN.sub(r"\1=***", record.msg)
+        # Resolve %-style arguments first. Exception details and URLs often live there.
+        record.msg = _KEY_PATTERN.sub(r"\1=***", record.getMessage())
+        record.args = ()
         return True
 
 

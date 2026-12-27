@@ -23,8 +23,7 @@ RAW_DIR = ROOT / CFG["paths"]["raw"]
 PROCESSED_DIR = ROOT / CFG["paths"]["processed"]
 SAMPLE_DIR = ROOT / CFG["paths"]["sample"]
 EVENTS_CSV = ROOT / CFG["paths"]["events_csv"]
-for d in (RAW_DIR, PROCESSED_DIR, SAMPLE_DIR):
-    d.mkdir(parents=True, exist_ok=True)
+# Readers may run against read-only snapshots. Writers create their own directories.
 
 # Date range
 DATE_START = CFG["date_range"]["start"]

@@ -2,15 +2,30 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import pandas as pd
 
 
-def write_parquet(df: pd.DataFrame, path: Path) -> None:
+@contextmanager
+def atomic_output(path: Path) -> Iterator[Path]:
+    """Stage beside the destination so readers see only complete files."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(path, index=False)
+    with TemporaryDirectory(dir=path.parent) as staging:
+        pending = Path(staging) / path.name
+        yield pending
+        if path.exists():
+            pending.chmod(path.stat().st_mode & 0o777)
+        pending.replace(path)
+
+
+def write_parquet(df: pd.DataFrame, path: Path) -> None:
+    with atomic_output(path) as pending:
+        df.to_parquet(pending, index=False)
 
 
 def read_parquet_safe(path: Path) -> pd.DataFrame:
@@ -21,8 +36,7 @@ def read_parquet_safe(path: Path) -> pd.DataFrame:
 
 
 def write_json(obj: Any, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
+    with atomic_output(path) as pending, pending.open("w", encoding="utf-8") as f:
         json.dump(obj, f, indent=2, default=str)
 
 
