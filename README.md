@@ -2,6 +2,8 @@
 
 *An interview-ready crypto research terminal for market behavior, liquidity stress, sentiment confirmation, on-chain activity, and catalyst reaction.*
 
+[**Open the instant market overview**](https://bobaoxu2001.github.io/Digital-Asset-Market-Behavior-Intelligence-Platform/) · [Full Streamlit dashboard](https://crypto-market-behavior.streamlit.app/)
+
 [![CI](https://github.com/bobaoxu2001/Digital-Asset-Market-Behavior-Intelligence-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/bobaoxu2001/Digital-Asset-Market-Behavior-Intelligence-Platform/actions/workflows/ci.yml)
 [![python](https://img.shields.io/badge/python-3.11-blue)](https://www.python.org/)
 [![streamlit](https://img.shields.io/badge/dashboard-streamlit-FF4B4B)](https://streamlit.io/)
@@ -192,6 +194,8 @@ make dashboard       # Streamlit at http://localhost:8501
 For deployment to Streamlit Community Cloud and operational notes, see the [Deployment Guide](docs/deployment_guide.md). The dashboard reads local Parquet and JSON files at runtime, so it can deploy without giving the dashboard process outbound network access.
 
 ## Demo Mode
+
+The [single-file overview](quick-demo/index.html) has seven dated metrics and four interactive charts. It works offline and reads only the bundled sample. Rebuild it with `python -m scripts.build_quick_demo` after updating the sample. To explore the full dashboard locally, run the command below.
 
 ```bash
 make demo

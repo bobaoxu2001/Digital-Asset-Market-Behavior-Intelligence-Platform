@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore historical crypto returns, drawdowns, participation and Bitcoin regimes in an offline sample of nine digital assets.">
+<title>Digital assets · Market behavior</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#13243b;--muted:#536479;--border:#d8e0e6;--blue:#1654cb;--paper:#f4f6f9}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+button,a,summary{cursor:pointer}
+a{color:var(--blue);text-underline-offset:4px}
+a:focus-visible,button:focus-visible,svg:focus-visible{outline:3px solid #1587ca;outline-offset:3px}
+.wrap{max-width:1296px;padding:0 clamp(16px,4vw,60px);margin:auto}
+header{background:white;border-bottom:1px solid var(--border)}
+nav,.row,.brand,.ranges,footer,.key,figcaption{display:flex;align-items:center}
+nav,.row,footer,figcaption{justify-content:space-between;gap:12px}
+nav{min-height:66px}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.45px;gap:12px}
+.mark{display:inline-block;width:6px;height:15px;background:#2468ee;box-shadow:9px -6px #2468ee,18px -11px #152f55;transform:skew(-13deg);margin:10px 18px 0 0}
+nav a{display:inline-block;font-size:14px;text-decoration:none;font-weight:650}
+nav a:hover{text-decoration:underline}
+.intro{padding:30px 0 22px}
+h1,h2,h3,p,dl,dd,figure{margin:0}
+h1{font-size:clamp(30px,3.3vw,43px);line-height:1.1;letter-spacing:-.045em;font-weight:680}
+.intro p{max-width:950px;color:var(--muted);margin-top:12px;font-size:16px}
+.date{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:550;white-space:nowrap}
+.date span{background:#e4edff;padding:4px 9px;border-radius:5px;color:#1c4ca8;font-size:12px;font-weight:650}
+dl{display:grid;grid-template-columns:repeat(7,1fr);background:#132743;color:white;padding:20px 0;border-radius:12px}
+dl>div{padding:0 clamp(8px,1.35vw,22px);border-left:1px solid #304663}
+dl>div:first-child{border:0}
+dt{color:#becde0;font-size:13px}
+dd{font-size:clamp(19px,1.85vw,24px);letter-spacing:-.025em;font-weight:600;margin-top:3px}
+dl>div:nth-child(1) dd,dl>div:nth-child(4) dd{color:#ffb298}
+dl>div:nth-child(3) dd{color:#7ce0c6}
+.toolbar{margin:28px 0 15px}
+h2{font-size:22px;letter-spacing:-.6px}
+#window,figcaption time,footer,details{font-size:13px;color:var(--muted)}
+.ranges{gap:3px;padding:3px;background:white;border:1px solid var(--border);border-radius:9px}
+button{background:transparent;color:#435873;border:none;padding:7px 17px;font-size:13px;line-height:1.2;font-family:inherit;font-weight:600;border-radius:6px;min-height:34px}
+button:hover{background:#eef3ff}
+button[aria-pressed=true]{color:white;background:var(--blue)}
+#charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+figure{border-radius:12px;background:white;border:1px solid var(--border);padding:18px 20px 10px;min-width:0}
+h3{font-size:17px;letter-spacing:-.3px;line-height:1.3}
+figure p{font-size:13px;color:var(--muted);margin:4px 0 10px}
+figcaption time{white-space:nowrap;font-size:12px}
+.key{gap:7px 16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 0 2px}
+.key span{display:inline-flex;align-items:center;gap:5px}
+.key span:before{content:"";width:9px;height:9px;border-radius:3px;background:var(--tone)}
+strong{font-weight:650;color:var(--ink)}
+svg{display:block;width:100%;height:188px;overflow:visible;touch-action:pan-y;cursor:crosshair}
+svg text{font-size:11px;fill:#56697e}
+.series{fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.hint{margin:12px 0 22px;font-size:13px;color:var(--muted)}
+details{padding:14px 0;border-block:1px solid var(--border)}
+summary{color:var(--ink);font-weight:600;font-size:14px}
+details p{max-width:880px;margin-top:9px}
+footer.wrap{padding-block:18px 28px}
+@media(max-width:960px){
+ dl{grid-template-columns:repeat(4,1fr);row-gap:16px}
+ dl>div{padding:0 15px}
+ dl>div:nth-child(5){border-left:none}
+ figure{padding:15px 14px 8px}
+ .key{column-gap:10px;font-size:12px}
+}
+@media(max-width:780px){
+ #charts{grid-template-columns:minmax(0,1fr);gap:12px}
+ .intro .row{align-items:flex-start;flex-direction:column-reverse}
+ .intro{padding:22px 0 16px}
+ .intro p{font-size:15px}
+ nav{min-height:58px}
+ .brand{font-size:15px}
+ nav a{font-size:13px}
+ .toolbar{flex-wrap:wrap;margin:22px 0 12px}
+ h2{font-size:20px}
+ button{padding:7px 13px}
+ footer{align-items:flex-start;flex-direction:column}
+ svg{height:174px}
+}
+@media(max-width:580px){
+ dl{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px 0;row-gap:12px}
+ dl>div:nth-child(odd){border-left:none}
+ dl>div:last-child{grid-column:span 2;display:flex;align-items:center;gap:10px;border-top:1px solid #304663;padding-top:9px}
+ dt{font-size:12px}dd{margin:0;font-size:19px}
+ .toolbar{gap:9px} #window{font-size:12px}
+ .ranges{width:100%} button{flex:1}
+ .key{font-size:12px;gap:4px 10px}
+ h3{font-size:16px}
+}
+@media(max-width:370px){.brand{font-size:14px}.mark{display:none}.key{gap:3px 7px}figure{padding-inline:10px}figcaption{gap:5px}figcaption time{font-size:11px}}
+</style>
+</head>
+<body>
+<header>
+  <nav class="wrap">
+    <span class="brand"><span aria-hidden="true" class="mark"></span>Market Behavior</span>
+    <a href="https://crypto-market-behavior.streamlit.app/">Full dashboard ↗</a>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="intro">
+    <div class="row">
+      <h1>Digital asset snapshot</h1>
+      <div class="date"><span>Sample data</span>As of <time datetime="{{date}}">{{date}}</time></div>
+    </div>
+    <p>Bitcoin returned <strong>{{return}}</strong> over 30 days but remained <strong>{{distance}}</strong> below its peak.
+    In the sample, {{advancers}} of {{count}} assets gained over seven days while the sentiment index indicated {{sentiment}}.</p>
+  </section>
+  <dl id="metrics" aria-label="Market indicators as of {{date}}">{{metrics}}</dl>
+  <div class="row toolbar">
+    <div><h2>Market history</h2><p id="window" aria-live="polite"></p></div>
+    <div class="ranges" role="group" aria-label="Chart date range">
+      <button data-days="30" aria-pressed="false">30D</button>
+      <button data-days="90" aria-pressed="true">90D</button>
+      <button data-days="365" aria-pressed="false">1Y</button>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to explore the four charts. The snapshot above is available offline.</noscript>
+  <div id="charts">
+    <figure id="index">
+      <figcaption><h3>Indexed prices</h3><time></time></figcaption>
+      <p>Each asset starts at 100 for the selected window.</p>
+      <div class="key"></div>
+      <svg role="img" tabindex="0" aria-label="Indexed price of BTC, ETH and SOL" aria-describedby="help"></svg>
+    </figure>
+    <figure id="drawdown">
+      <figcaption><h3>Drawdown</h3><time></time></figcaption>
+      <p>Distance from each asset’s previous high.</p>
+      <div class="key"></div>
+      <svg role="img" tabindex="0" aria-label="Drawdown for BTC, ETH and SOL" aria-describedby="help"></svg>
+    </figure>
+    <figure id="breadth">
+      <figcaption><h3>Market breadth</h3><time></time></figcaption>
+      <p>Share with 7d gains and dispersion of 30d returns.</p>
+      <div class="key"></div>
+      <svg role="img" tabindex="0" aria-label="Seven-day gainers and 30-day return dispersion" aria-describedby="help"></svg>
+    </figure>
+    <figure id="regime">
+      <figcaption><h3>Bitcoin regimes</h3><time></time></figcaption>
+      <p>BTC price in USD with each day’s market classification.</p>
+      <div class="key"></div>
+      <svg role="img" tabindex="0" aria-label="Bitcoin price and rule-based market regimes" aria-describedby="help"></svg>
+    </figure>
+  </div>
+  <p class="hint" id="help">Move over a chart, tap a point, or use the arrow keys to inspect the same date across all four charts. The seven indicators above stay fixed at {{date}}.</p>
+  <details>
+    <summary>How to read this sample</summary>
+    <p>The snapshot contains {{observations}} daily observations for {{universe}}. The chart windows use calendar days and show recorded values only. Lines connect adjacent observations. The 7d and 30d metrics use seven and thirty observations respectively, even across missing dates.</p>
+    <p>Drawdown uses the running high from the full price history. Changing windows only resets the indexed prices. Breadth covers all {{count}} assets, with the dashed line marking 50%. Dispersion is the sample standard deviation of their 30d returns.</p>
+    <p>BTC regimes reflect rule-based combinations of price, drawdown, volatility, sentiment, liquidity and events. Colored bands follow those classifications. Fear &amp; Greed runs from 0 to 100. The liquidity stress score combines standardized indicators and flags stress above +1.5.</p>
+  </details>
+</main>
+<footer class="wrap"><span>Historical data for research only</span><a href="https://github.com/bobaoxu2001/Digital-Asset-Market-Behavior-Intelligence-Platform/tree/main/data/sample">Source data on GitHub ↗</a></footer>
+<script type="application/json" id="sample">{{payload}}</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("sample").textContent);
+const dates = data.dates.map(d => Date.parse(d));
+const last = dates.length - 1;
+const utc = {timeZone:"UTC",month:"short",day:"numeric"};
+const label = new Intl.DateTimeFormat("en-US",utc);
+const full = new Intl.DateTimeFormat("en-US",{...utc,year:"numeric"});
+const assets = ["BTC","ETH","SOL"];
+const colors = ["#1f61d5","#00857b","#ca641f"];
+const regimes = {"Risk-off":"#de6244","Calm":"#129780","Neutral":"#8293aa",
+  "Liquidity Stress":"#9b4597","Momentum":"#2d65d6","On-chain Activity Spike":"#b58d00","Event-driven":"#6445bd"};
+const buttons = [...document.querySelectorAll(".ranges button")];
+let days = 90, start = 0, selected = last, charts = [];
+
+function node(parent,name,attrs,text) {
+  const item = document.createElementNS("http://www.w3.org/2000/svg",name);
+  for (const [key,value] of Object.entries(attrs)) item.setAttribute(key,value);
+  if (text !== undefined) item.textContent = text;
+  parent.append(item);
+  return item;
+}
+function draw(id, series, domain, format) {
+  const figure = document.getElementById(id);
+  const svg = figure.querySelector("svg");
+  svg.replaceChildren();
+  const W = svg.clientWidth, H = svg.clientHeight;
+  const left = 45, right = W-7, top = 14, bottom = H-26;
+  const x = i => left + (right-left)*(dates[i]-dates[start])/(dates[last]-dates[start]);
+  const values = series.flatMap(s=>s.values.slice(start));
+  const low = Math.min(...values), high = Math.max(...values);
+  const step = id === "regime" ? 5000 : 5;
+  const min = domain ? domain[0] : step*Math.floor(low/step);
+  const interval = domain ? 25 : step*Math.max(1,Math.ceil((high-min)/(4*step)));
+  const count = domain ? 4 : Math.max(1,Math.ceil((high-min)/interval));
+  const max = domain ? domain[1] : min+interval*count;
+  const y = v => top + (bottom-top)*(max-v)/(max-min||1);
+  if (id === "regime") {
+    let i=start;
+    while(i<=last){
+      let j=i;
+      while(j<last && data.regime[j+1]===data.regime[i] && dates[j+1]-dates[j]===86400000) j++;
+      const half=(right-left)*43200000/(dates[last]-dates[start]);
+      const a=Math.max(left,x(i)-half), b=Math.min(right,x(j)+half);
+      const color=regimes[data.regime[i]] || "#8293aa";
+      node(svg,"rect",{x:a,y:top,width:b-a,height:bottom-top,fill:color,opacity:.12});
+      node(svg,"rect",{x:a,y:bottom-3,width:b-a,height:3,fill:color});
+      i=j+1;
+    }
+  }
+  for (let k=0;k<=count;k++){
+    const value=min+(max-min)*k/count;
+    const mid=id==="breadth"&&value===50;
+    node(svg,"line",{x1:left,x2:right,y1:y(value),y2:y(value),stroke:mid?"#8799af":"#e2e7ed","stroke-dasharray":mid?"4 4":"none"});
+    node(svg,"text",{x:left-7,y:y(value)+4,"text-anchor":"end"},format(value));
+  }
+  const ticks = W>460 ? 4 : 2;
+  for (let k=0;k<=ticks;k++){
+    const i=start+Math.round((last-start)*k/ticks);
+    node(svg,"text",{x:x(i),y:H-5,"text-anchor":k===0?"start":k===ticks?"end":"middle"},label.format(dates[i]));
+  }
+  const key=figure.querySelector(".key");
+  key.replaceChildren();
+  function legend(title,color) {
+    const span=document.createElement("span"), value=document.createElement("strong");
+    span.style.setProperty("--tone",color);
+    span.append(title,value);key.append(span);
+    return value;
+  }
+  for (const s of series) {
+    const d=s.values.slice(start).map((v,k)=>(k?"L":"M")+x(start+k).toFixed(1)+" "+y(v).toFixed(1)).join("");
+    node(svg,"path",{class:"series",d,stroke:s.color});
+    s.value=legend(s.name,s.color);
+  }
+  const classification=id==="regime" ? legend("","transparent") : null;
+  const guide=node(svg,"line",{y1:top,y2:bottom,stroke:"#8093a9","stroke-dasharray":"3 3"});
+  for (const s of series) s.point=node(svg,"circle",{r:3.7,fill:s.color,stroke:"white","stroke-width":1.5});
+  svg.onpointermove=svg.onpointerdown=e=>{
+    const local=e.clientX-svg.getBoundingClientRect().left;
+    const target=dates[start]+(local-left)*(dates[last]-dates[start])/(right-left);
+    let i=start;
+    while (i<last && target>(dates[i]+dates[i+1])/2) i++;
+    inspect(i);
+  };
+  svg.onkeydown=e=>{
+    const next={ArrowLeft:selected-1,ArrowRight:selected+1,Home:start,End:last}[e.key];
+    if (next!==undefined){e.preventDefault();inspect(Math.max(start,Math.min(last,next)))}
+  };
+  return i=>{
+    const stamp=figure.querySelector("time");
+    stamp.textContent=full.format(dates[i]);stamp.dateTime=data.dates[i];
+    guide.setAttribute("x1",x(i));guide.setAttribute("x2",x(i));
+    for (const s of series) {
+      s.point.setAttribute("cx",x(i));s.point.setAttribute("cy",y(s.values[i]));
+      s.value.textContent=s.format(s.values[i]);
+    }
+    if (classification) {
+      classification.textContent=data.regime[i];
+      classification.parentNode.style.setProperty("--tone",regimes[data.regime[i]]);
+    }
+  };
+}
+function inspect(i){selected=i;charts.forEach(update=>update(i))}
+function render(){
+  const cutoff=dates[last]-days*86400000;
+  start=dates.findIndex(d=>d>=cutoff);
+  document.getElementById("window").textContent=full.format(dates[start])+" – "+full.format(dates[last]);
+  const percent=v=>v.toFixed(1)+"%";
+  const major=assets.map((name,i)=>({name,color:colors[i]}));
+  charts=[
+    draw("index",major.map(s=>({...s,values:data.price[s.name].map(v=>100*v/data.price[s.name][start]),format:v=>v.toFixed(1)})),null,v=>Math.round(v)),
+    draw("drawdown",major.map(s=>({...s,values:data.drawdown[s.name],format:percent})),null,v=>Math.round(v)+"%"),
+    draw("breadth",[{name:"Gainers",color:colors[1],values:data.breadth,format:percent},
+      {name:"Dispersion",color:"#9b4597",values:data.dispersion,format:percent}],[0,100],v=>v+"%"),
+    draw("regime",[{name:"BTC",color:"#163f75",values:data.price.BTC,format:v=>"$"+Math.round(v).toLocaleString("en-US")}],null,v=>"$"+Math.round(v/1000)+"k")
+  ];
+  inspect(selected);
+}
+for(const b of buttons) b.onclick=()=>{
+  days=Number(b.dataset.days);
+  buttons.forEach(other=>other.setAttribute("aria-pressed",String(other===b)));
+  selected=last;render();
+};
+render();
+new ResizeObserver(render).observe(document.getElementById("charts"));
+</script>
+</body>
+</html>
