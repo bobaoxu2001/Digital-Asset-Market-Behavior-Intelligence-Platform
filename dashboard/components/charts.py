@@ -15,6 +15,11 @@ REGIME_COLORS = {
 }
 
 
+def _line_mode(frame: pd.DataFrame) -> str:
+    # A line alone is invisible for a single selected observation.
+    return "markers" if len(frame) == 1 else "lines"
+
+
 def indexed_price_chart(market: pd.DataFrame, assets: list[str]) -> go.Figure:
     """Multi-asset price chart, indexed to 100 at the first date."""
     fig = go.Figure()
@@ -23,7 +28,7 @@ def indexed_price_chart(market: pd.DataFrame, assets: list[str]) -> go.Figure:
         if d.empty:
             continue
         norm = d["price"] / d["price"].iloc[0] * 100
-        fig.add_trace(go.Scatter(x=d["date"], y=norm, mode="lines", name=a))
+        fig.add_trace(go.Scatter(x=d["date"], y=norm, mode=_line_mode(d), name=a))
     fig.update_layout(
         title="Price indexed to 100",
         xaxis_title=None,
@@ -44,7 +49,7 @@ def market_breadth_chart(features: pd.DataFrame) -> go.Figure:
     fig.add_trace(go.Scatter(
         x=d["date"],
         y=d["market_breadth_positive_7d"] * 100,
-        mode="lines",
+        mode=_line_mode(d),
         name="% assets positive over 7d",
         line=dict(color="#5AD8A6", width=2),
     ))
@@ -52,7 +57,7 @@ def market_breadth_chart(features: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=d["date"],
             y=d["cross_asset_return_dispersion_30d"] * 100,
-            mode="lines",
+            mode=_line_mode(d),
             name="30d return dispersion",
             yaxis="y2",
             line=dict(color="#F6BD16", width=1.6),
@@ -88,8 +93,10 @@ def asset_rotation_chart(features: pd.DataFrame) -> go.Figure:
         if sub.empty:
             continue
         ew = sub.groupby("date", as_index=False)["daily_return"].mean().sort_values("date")
-        ew["index"] = (1 + ew["daily_return"].fillna(0)).cumprod() * 100
-        fig.add_trace(go.Scatter(x=ew["date"], y=ew["index"], mode="lines", name=label))
+        # The first return starts before the displayed window.
+        ew.loc[ew.index[0], "daily_return"] = 0.0
+        ew["index"] = (1 + ew["daily_return"]).cumprod() * 100
+        fig.add_trace(go.Scatter(x=ew["date"], y=ew["index"], mode=_line_mode(ew), name=label))
     fig.update_layout(
         title="Asset rotation: majors vs alt/DeFi beta basket",
         xaxis_title=None,
@@ -107,16 +114,18 @@ def regime_timeline(features: pd.DataFrame, asset: str) -> go.Figure:
     if d.empty:
         return go.Figure()
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=d["date"], y=d["price"], mode="lines", name="Price", line=dict(color="white", width=1.5)))
-    regimes = d["regime"].fillna("Neutral")
-    # Identify contiguous blocks vectorized
-    block_id = (regimes != regimes.shift()).cumsum()
+    fig.add_trace(go.Scatter(x=d["date"], y=d["price"], mode=_line_mode(d), name="Price", line=dict(color="white", width=1.5)))
+    # Center each band on the observation. Leave missing dates unshaded.
+    half_day = pd.Timedelta(hours=12)
+    regimes = d["regime"].fillna("Unknown")
+    gap = d["date"].diff() > pd.Timedelta(days=1)
+    block_id = (regimes.ne(regimes.shift()) | gap).cumsum()
     blocks = d.groupby(block_id).agg(start=("date", "first"), end=("date", "last"), regime=("regime", "first")).reset_index(drop=True)
     shapes = []
     for _, b in blocks.iterrows():
         shapes.append(dict(
             type="rect", xref="x", yref="paper",
-            x0=b["start"], x1=b["end"], y0=0, y1=1,
+            x0=b["start"] - half_day, x1=b["end"] + half_day, y0=0, y1=1,
             fillcolor=REGIME_COLORS.get(b["regime"], "#888"),
             opacity=0.18, line=dict(width=0), layer="below",
         ))
@@ -134,7 +143,7 @@ def drawdown_chart(features: pd.DataFrame, assets: list[str]) -> go.Figure:
         d = features[features["asset"] == a].sort_values("date")
         if d.empty:
             continue
-        fig.add_trace(go.Scatter(x=d["date"], y=d["drawdown"] * 100, mode="lines", name=a))
+        fig.add_trace(go.Scatter(x=d["date"], y=d["drawdown"] * 100, mode=_line_mode(d), name=a))
     fig.update_layout(
         title="Drawdown (% off trailing high)",
         yaxis_title="Drawdown %", template="plotly_dark", height=320, margin=dict(l=10, r=10, t=40, b=10),
@@ -145,13 +154,13 @@ def drawdown_chart(features: pd.DataFrame, assets: list[str]) -> go.Figure:
 def vol_chart(features: pd.DataFrame, asset: str) -> go.Figure:
     d = features[features["asset"] == asset].sort_values("date")
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=d["date"], y=d["rolling_30d_volatility"], mode="lines", name="30d realized vol"))
-    fig.add_trace(go.Scatter(x=d["date"], y=d["rolling_7d_volatility"], mode="lines", name="7d realized vol"))
+    fig.add_trace(go.Scatter(x=d["date"], y=d["rolling_30d_volatility"], mode=_line_mode(d), name="30d realized vol"))
+    fig.add_trace(go.Scatter(x=d["date"], y=d["rolling_7d_volatility"], mode=_line_mode(d), name="7d realized vol"))
     if "rolling_30d_volatility_percentile_365d" in d.columns:
         fig.add_trace(go.Scatter(
             x=d["date"],
             y=d["rolling_30d_volatility_percentile_365d"],
-            mode="lines",
+            mode=_line_mode(d),
             name="365d vol percentile",
             yaxis="y2",
             line=dict(color="#F6BD16", width=1.4, dash="dot"),

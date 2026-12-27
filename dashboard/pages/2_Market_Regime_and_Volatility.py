@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from dashboard.components.charts import drawdown_chart, regime_distribution, regime_timeline, vol_chart
-from dashboard.components.insights import regime_takeaway
+from dashboard.components.insights import regime_stats, regime_takeaway
 from dashboard.components.kpis import fmt_pct, kpi_row
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
@@ -29,7 +29,7 @@ render_page_header(
 
 feats = snapshot.table("features", required=True)
 all_assets = sorted(feats["asset"].unique())
-default_assets = [a for a in ["BTC", "ETH", "SOL"] if a in all_assets]
+default_assets = [a for a in ["BTC", "ETH", "SOL"] if a in all_assets] or all_assets[:3]
 render_sidebar_context(
     "Regime method",
     [
@@ -43,26 +43,34 @@ with st.sidebar:
     asset_focus = st.selectbox("Focus asset", assets if assets else all_assets, index=0)
     date_min, date_max = feats["date"].min().date(), feats["date"].max().date()
     dr = st.date_input("Date range", value=(date_min, date_max), min_value=date_min, max_value=date_max)
-start, end = (dr if isinstance(dr, tuple) and len(dr) == 2 else (date_min, date_max))
+if not assets:
+    st.info("Select at least one asset to view its regime history.")
+    st.stop()
+if len(dr) != 2:
+    st.info("Select both a start and an end date.")
+    st.stop()
 
-sub = feats[(feats["asset"].isin(assets)) & (feats["date"] >= str(start)) & (feats["date"] <= str(end))]
+start, end = dr
+sub = feats[feats["asset"].isin(assets) & feats["date"].between(str(start), str(end))]
+g = sub[sub["asset"] == asset_focus].sort_values("date")
+if g.empty:
+    st.info(f"No observations for {asset_focus} in this range. Choose another asset or date range.")
+    st.stop()
 
-g = feats[feats["asset"] == asset_focus].sort_values("date")
-last90 = g.tail(90)
-top_regime = last90["regime"].value_counts().idxmax() if not last90.empty else "—"
-transitions = int((last90["regime"] != last90["regime"].shift()).sum() - 1) if not last90.empty else 0
-cur_vol = (g["rolling_30d_volatility"].iloc[-1] if not g.empty else 0) or 0
-cur_dd = (g["drawdown"].iloc[-1] if not g.empty else 0) or 0
-cur_rebound = (g["rebound_from_30d_low"].iloc[-1] if "rebound_from_30d_low" in g and not g.empty else 0) or 0
-cur_vol_regime = (g["volatility_regime"].iloc[-1] if "volatility_regime" in g and not g.empty else "—")
-
+latest = g.iloc[-1]
+recent = g.tail(90)
+top_regime, transitions = regime_stats(recent)
+st.caption(
+    f"{asset_focus} as of {latest['date'].date()}. Dominant regime and transitions use the last "
+    f"{len(recent)} selected observation(s). Rolling indicators include prior history."
+)
 items = [
-    (f"{asset_focus} dominant regime (90d)", top_regime),
-    ("Regime transitions (90d)", str(transitions)),
-    ("Volatility regime", str(cur_vol_regime)),
-    ("Current 30d vol", fmt_pct(cur_vol)),
-    ("Current drawdown", fmt_pct(cur_dd)),
-    ("Rebound from 30d low", fmt_pct(cur_rebound)),
+    (f"{asset_focus} dominant regime", top_regime),
+    ("Regime transitions", str(transitions)),
+    ("Volatility regime", str(latest.get("volatility_regime", "N/A"))),
+    ("Current 30d vol", fmt_pct(latest.get("rolling_30d_volatility"))),
+    ("Current drawdown", fmt_pct(latest.get("drawdown"))),
+    ("Rebound from 30d low", fmt_pct(latest.get("rebound_from_30d_low"))),
 ]
 kpi_row(items)
 
@@ -75,10 +83,9 @@ with col2:
 st.plotly_chart(regime_timeline(sub, asset_focus), width="stretch")
 st.plotly_chart(regime_distribution(sub, assets), width="stretch")
 
-st.subheader("Regime transition matrix (last 365 days, focus asset)")
 gtail = g.tail(365)
-if not gtail.empty:
-    transitions_df = pd.crosstab(gtail["regime"], gtail["regime"].shift(-1).fillna("(end)"))
-    st.dataframe(transitions_df, width="stretch")
+st.subheader(f"{asset_focus} transition matrix · last {len(gtail)} selected observation(s)")
+transitions_df = pd.crosstab(gtail["regime"], gtail["regime"].shift(-1).fillna("(end)"))
+st.dataframe(transitions_df, width="stretch")
 
-render_analyst_takeaway(*regime_takeaway(feats, asset_focus))
+render_analyst_takeaway(*regime_takeaway(sub, asset_focus))

@@ -97,16 +97,26 @@ def regime_insight(features: pd.DataFrame, asset: str) -> str:
     return " ".join(pieces)
 
 
+def regime_stats(history: pd.DataFrame) -> tuple[str, int]:
+    """Summarize a time-ordered window without counting unknown states as changes."""
+    regimes = history["regime"]
+    counts = regimes.value_counts()
+    previous = regimes.shift()
+    changes = regimes.notna() & previous.notna() & regimes.ne(previous)
+    return (counts.idxmax() if not counts.empty else "N/A", int(changes.sum()))
+
+
 def regime_takeaway(features: pd.DataFrame, asset: str) -> tuple[str, str, str]:
     d = features[features["asset"] == asset].sort_values("date")
     if d.empty:
         return ("No rows for the selected asset.", "The page needs asset-level history to classify regimes.", "Select another asset or rebuild data.")
     latest = d.iloc[-1]
-    last90 = d.tail(90)
-    top_regime = last90["regime"].value_counts().idxmax() if not last90.empty else "N/A"
-    transitions = int((last90["regime"] != last90["regime"].shift()).sum() - 1) if len(last90) > 1 else 0
+    recent = d.tail(90)
+    top_regime, transitions = regime_stats(recent)
     vol_regime = latest.get("volatility_regime", "N/A")
-    what = f"{asset} is in {latest.get('regime', 'N/A')}; the last 90 days were dominated by {top_regime} with {transitions} transitions."
+    what = f"On {latest['date'].date()}, {asset} was in {latest.get('regime', 'N/A')}."
+    if len(recent) > 1:
+        what += f" The last {len(recent)} selected observations show {transitions} regime changes. The most frequent regime was {top_regime}."
     why = f"The volatility label is {vol_regime}, so the same return move should be interpreted differently than it would be in a low-volatility tape."
     monitor = "Watch for regime transitions that combine rising 7d volatility, widening drawdown, and falling breadth."
     return what, why, monitor
