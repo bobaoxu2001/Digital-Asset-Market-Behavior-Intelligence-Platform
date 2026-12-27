@@ -26,12 +26,9 @@ test:
 dashboard:
 	$(PY) -m streamlit run dashboard/app.py
 
-# Demo mode: stage bundled sample parquets into data/processed/ via the same
-# helper the cloud-deployed dashboard uses, then launch Streamlit. No API keys
-# required, no ingestion run.
+# Preview the bundled snapshot without staging files beside local pipeline data.
 demo:
-	$(PY) -c "from src.utils.demo_data import ensure_processed_data; ensure_processed_data() and print('Demo data staged.')"
-	$(PY) -m streamlit run dashboard/app.py
+	DASHBOARD_USE_SAMPLE=1 $(PY) -m streamlit run dashboard/app.py
 
 # Regenerate the README's dashboard preview PNGs from data/processed/
 screenshots:

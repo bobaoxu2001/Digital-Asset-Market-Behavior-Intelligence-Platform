@@ -1,0 +1,8 @@
+# Streamlit Community Cloud reads this file beside dashboard/app.py.
+# Keep the ingestion clients, scientific pipeline and test tools out of the app.
+pandas==2.3.3
+python-dotenv>=1.0,<2
+pyyaml>=6.0,<7
+pyarrow==23.0.1
+plotly==5.24.1
+streamlit==1.69.0

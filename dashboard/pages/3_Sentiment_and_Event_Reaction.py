@@ -17,15 +17,12 @@ from dashboard.components.insights import sentiment_takeaway
 from dashboard.components.kpis import fmt_pct, kpi_row
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
-from src.config import PROCESSED_DIR
-from src.utils.demo_data import ensure_processed_data
-from src.utils.io import read_parquet_safe
-
-ensure_processed_data()
+from dashboard.components.snapshot import current_snapshot
 
 st.set_page_config(page_title="Sentiment & Event Reaction", layout="wide")
 apply_institutional_theme()
-render_sample_mode_banner()
+snapshot = current_snapshot()
+render_sample_mode_banner(snapshot)
 render_page_header(
     "Sentiment & Event Reaction",
     "Fear & Greed confirmation, rolling sentiment-return correlation, curated catalyst overlays, and event-window anatomy.",
@@ -44,14 +41,10 @@ with st.expander("Methodology note — how to read the lead-lag chart"):
         "predictive alpha and there is no look-ahead in the underlying features."
     )
 
-feats = read_parquet_safe(PROCESSED_DIR / "features.parquet")
-events = read_parquet_safe(PROCESSED_DIR / "events.parquet")
-ll = read_parquet_safe(PROCESSED_DIR / "lead_lag.parquet")
-es = read_parquet_safe(PROCESSED_DIR / "event_study.parquet")
-
-if feats.empty:
-    st.error("Run the pipeline first.")
-    st.stop()
+feats = snapshot.table("features", required=True)
+events = snapshot.table("events")
+ll = snapshot.table("lead_lag")
+es = snapshot.table("event_study")
 
 all_assets = sorted(feats["asset"].unique())
 render_sidebar_context(

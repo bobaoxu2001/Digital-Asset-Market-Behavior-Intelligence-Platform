@@ -17,15 +17,12 @@ from dashboard.components.charts import onchain_chart
 from dashboard.components.insights import onchain_takeaway
 from dashboard.components.kpis import fmt_int, fmt_pct, fmt_signed, kpi_row
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
-from src.config import PROCESSED_DIR
-from src.utils.demo_data import ensure_processed_data
-from src.utils.io import read_parquet_safe
-
-ensure_processed_data()
+from dashboard.components.snapshot import current_snapshot
 
 st.set_page_config(page_title="On-chain Activity", layout="wide")
 apply_institutional_theme()
-render_sample_mode_banner()
+snapshot = current_snapshot()
+render_sample_mode_banner(snapshot)
 
 render_page_header(
     "On-chain Activity",
@@ -43,11 +40,7 @@ with st.expander("Methodology note — ETH activity is a proxy on the free-tier 
         "without other code changes."
     )
 
-feats = read_parquet_safe(PROCESSED_DIR / "features.parquet")
-if feats.empty:
-    st.error("Run the pipeline first.")
-    st.stop()
-
+feats = snapshot.table("features", required=True)
 render_sidebar_context(
     "On-chain honesty",
     [

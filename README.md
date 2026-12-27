@@ -146,7 +146,7 @@ flowchart LR
   Analysis -.parquet.-> Dashboard
 ```
 
-Data flow: raw JSON cached under `data/raw/<source>/`, cleaned parquet under `data/processed/`. The dashboard never calls APIs live — it reads parquet only. Every rolling feature is trailing-only and regime labels at time *t* use only features known by end of day *t*. Event-study tables are descriptive reaction windows, not causal estimates.
+Data flow: raw JSON cached under `data/raw/<source>/`, cleaned parquet under `data/processed/`. The dashboard never calls APIs live — it reads local Parquet and JSON files. Every rolling feature is trailing-only and regime labels at time *t* use only features known by end of day *t*. Event-study tables are descriptive reaction windows, not causal estimates.
 
 ---
 
@@ -189,7 +189,7 @@ make test            # feature, event-study, sample-mode, and dashboard-data san
 make dashboard       # Streamlit at http://localhost:8501
 ```
 
-For deployment to Streamlit Community Cloud and operational notes, see the [Deployment Guide](docs/deployment_guide.md). The dashboard reads only from parquet at runtime, so it can deploy without giving the dashboard process outbound network access.
+For deployment to Streamlit Community Cloud and operational notes, see the [Deployment Guide](docs/deployment_guide.md). The dashboard reads local Parquet and JSON files at runtime, so it can deploy without giving the dashboard process outbound network access.
 
 ## Demo Mode
 
@@ -199,7 +199,7 @@ make demo
 
 The bundled `data/sample/` directory contains small parquet files sufficient to render every dashboard page without running any ingestion. Use it for a quick walkthrough or a fresh-clone smoke test. No API keys and no network access are required.
 
-The same logic powers the deployed app at [crypto-market-behavior.streamlit.app](https://crypto-market-behavior.streamlit.app/). On first request, `dashboard/app.py` calls `src/utils/demo_data.ensure_processed_data()`, which copies the bundled sample parquets into `data/processed/` and writes a `.sample_mode` marker file. Every page checks the marker and renders a sidebar banner ("Runtime mode: bundled sample data. No API calls are made at dashboard runtime.") so a viewer always knows what mode the app is in. Fresh data can be regenerated locally with `make ingest && make features && make analysis`.
+The [deployed app](https://crypto-market-behavior.streamlit.app/) and `make demo` read the bundled snapshot directly. The sidebar identifies sample data and the home page shows its date. Concurrent sessions never copy files to `data/processed/`. For fresh local data, run `make ingest && make features && make analysis`, then `make dashboard`. See the [deployment guide](docs/deployment_guide.md) for legacy sample markers.
 
 ---
 

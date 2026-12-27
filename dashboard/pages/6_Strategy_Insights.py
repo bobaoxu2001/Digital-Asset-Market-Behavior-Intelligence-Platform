@@ -16,15 +16,12 @@ from dashboard.components.charts import asset_rotation_chart, event_impact_bar, 
 from dashboard.components.insights import strategy_takeaway
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
-from src.config import PROCESSED_DIR
-from src.utils.demo_data import ensure_processed_data
-from src.utils.io import read_parquet_safe
-
-ensure_processed_data()
+from dashboard.components.snapshot import current_snapshot
 
 st.set_page_config(page_title="Strategy Insights", layout="wide")
 apply_institutional_theme()
-render_sample_mode_banner()
+snapshot = current_snapshot()
+render_sample_mode_banner(snapshot)
 render_page_header(
     "Strategy Insights",
     "A monitoring framework for catalyst sensitivity, regime-conditioned behavior, and cross-asset rotation. Not trading advice.",
@@ -44,14 +41,10 @@ with st.expander("Methodology note — impact score and non-causal interpretatio
         "event-window surprise was smaller."
     )
 
-es = read_parquet_safe(PROCESSED_DIR / "event_study.parquet")
-typeasset = read_parquet_safe(PROCESSED_DIR / "event_study_typeasset.parquet")
-regime_cond = read_parquet_safe(PROCESSED_DIR / "regime_conditional.parquet")
-feats = read_parquet_safe(PROCESSED_DIR / "features.parquet")
-
-if es.empty or feats.empty:
-    st.error("Run the pipeline first.")
-    st.stop()
+es = snapshot.table("event_study", required=True)
+typeasset = snapshot.table("event_study_typeasset")
+regime_cond = snapshot.table("regime_conditional")
+feats = snapshot.table("features", required=True)
 
 render_sidebar_context(
     "Strategy lens",

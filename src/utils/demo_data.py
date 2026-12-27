@@ -1,10 +1,7 @@
-"""Sample-data bootstrap and runtime-mode detection for the dashboard.
+"""Legacy utilities for explicitly staging bundled samples on disk.
 
-When the dashboard is deployed to an environment that does not run the
-ingestion pipeline (e.g. Streamlit Community Cloud), `data/processed/` will
-not exist. This module copies the small bundled sample parquets and JSON
-into `data/processed/` so every dashboard page can render without API calls,
-and exposes ``is_sample_mode()`` so UI components can show a runtime banner.
+The dashboard reads snapshots directly through dashboard.components.snapshot.
+The staging functions remain available to offline callers and older scripts.
 
 Public API
 ----------
@@ -12,15 +9,6 @@ Public API
 - ``is_sample_mode(sample_dir=None, processed_dir=None) -> bool``
 - ``SAMPLE_MARKER_NAME`` (the ``.sample_mode`` filename written when staging)
 
-Notes
------
-- Both functions never raise. They catch and swallow IO/OS errors and return
-  conservative booleans so they can be called freely at the top of every
-  Streamlit page.
-- Type hints intentionally use ``typing.Optional`` instead of PEP 604
-  ``X | None`` to maximize compatibility across Python versions that
-  Streamlit Cloud may run.
-- This module never imports Streamlit.
 """
 from __future__ import annotations
 

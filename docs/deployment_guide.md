@@ -8,7 +8,7 @@ The deployed app runs on the bundled sample parquet files in `data/sample/`. It 
 
 ### Runtime-mode banner
 
-`src/utils/demo_data.ensure_processed_data()` writes a `.sample_mode` marker file inside `data/processed/` whenever it stages bundled samples. Every dashboard page calls `dashboard/components/banner.render_sample_mode_banner()` at the top of its script; the banner inspects the marker and, when present, renders a persistent sidebar info note: *"Runtime mode: bundled sample data. No API calls are made at dashboard runtime."* The marker survives Streamlit Cloud session restarts because the filesystem persists across requests.
+Every page selects one data directory for a render. The sidebar identifies bundled sample data. The home page shows the snapshot date and summary metrics before loading the chart libraries.
 
 ### On-chain page fallback
 
@@ -32,7 +32,7 @@ make dashboard
 
 ### Demo mode
 
-Copies a small bundled sample of parquet files into `data/processed/` and launches the dashboard. Requires no API keys and no network access.
+Reads the bundled snapshot directly, even when local processed data exists. Leaves local outputs untouched. Requires no API keys and no network access.
 
 ```bash
 make demo
@@ -55,22 +55,14 @@ The dashboard is structured so that no code changes are required to deploy it on
    dashboard/app.py
    ```
 4. Set the **Python version** to `3.11`.
-5. (Optional) Open the app's **Secrets** management panel and add:
-   ```toml
-   COINGECKO_API_KEY = "your-key"
-   ETHERSCAN_API_KEY = "your-key"
-   FRED_API_KEY      = "your-key"
-   ```
-   These are **not required** for the deployed dashboard, which runs on bundled sample data. They are only needed if you choose to regenerate processed data outside the Streamlit runtime (e.g. via a scheduled GitHub Action). The application reads them via `python-dotenv` plus `os.getenv`; Streamlit Cloud injects secrets as environment variables, so no code changes are needed.
-6. Click **Deploy**.
+5. Click **Deploy**. The app only needs the packages in `dashboard/requirements.txt` beside the entry point. The root requirements include those packages and add offline analysis, ingestion and test tools.
 
-### Provisioning processed data on the deployed instance
+### Snapshot selection and recovery
 
-Streamlit Cloud does not run `make ingest` automatically. The repository ships with a startup hook that handles this transparently:
-
-- **Bundled sample mode (active by default).** `dashboard/app.py` and every page in `dashboard/pages/` call `src/utils/demo_data.ensure_processed_data()` at module load. The helper is idempotent: if `data/processed/features.parquet` already exists it does nothing; otherwise it copies the small bundled sample files from `data/sample/` to `data/processed/`. The deployed app therefore renders every page without API calls and without requiring secrets. A small note appears in the sidebar when sample data was auto-loaded.
-- **Scheduled refresh (optional upgrade).** Add a GitHub Action that runs the ingestion pipeline on a cron schedule, commits the daily processed parquets to a separate `data-cache` branch, and have the deployed app pull from that branch.
-- **External storage (optional upgrade).** Push processed parquet to S3 / GCS and have the dashboard read from object storage at startup, with credentials as additional Streamlit secrets.
+- `make demo` sets `DASHBOARD_USE_SAMPLE=1`. A fresh deployment also selects `data/sample/` when `data/processed/features.parquet` is absent. Dashboard sessions never stage sample files.
+- A legacy `data/processed/.sample_mode` marker selects the bundled directory even after an interrupted copy. On an upgraded local checkout, regenerate and verify all processed outputs before removing that marker to use your own data.
+- With an unmarked local features file, all tables come from the processed directory. If a required file is unreadable, restore it and click **Retry loading data**. Successful reads are cached by file identity, modification time and size. A replaced file is reloaded on the next render.
+- To exercise every page and both recovery paths in a clean environment, install `dashboard/requirements.txt` and run `python -m scripts.check_dashboard` from the repository root.
 
 ### Security
 
@@ -91,4 +83,4 @@ streamlit run dashboard/app.py \
   --server.address 0.0.0.0
 ```
 
-The dashboard reads only from `data/processed/*.parquet` at runtime; it never calls APIs live. This makes it safe to expose behind a reverse proxy without giving the dashboard process outbound network access.
+The dashboard reads local Parquet and JSON snapshots and never calls APIs live. This makes it safe to expose behind a reverse proxy without giving the dashboard process outbound network access.

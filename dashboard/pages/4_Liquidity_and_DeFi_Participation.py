@@ -16,28 +16,21 @@ from dashboard.components.insights import liquidity_takeaway
 from dashboard.components.kpis import fmt_num, fmt_pct, kpi_row
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
-from src.config import PROCESSED_DIR
-from src.utils.demo_data import ensure_processed_data
-from src.utils.io import read_parquet_safe
-
-ensure_processed_data()
+from dashboard.components.snapshot import current_snapshot
 
 st.set_page_config(page_title="Liquidity & DeFi Participation", layout="wide")
 apply_institutional_theme()
-render_sample_mode_banner()
+snapshot = current_snapshot()
+render_sample_mode_banner(snapshot)
 render_page_header(
     "Liquidity & DeFi Participation",
     "Chain TVL, stablecoin supply, protocol concentration, and a composite liquidity-stress monitor.",
 )
 
-feats = read_parquet_safe(PROCESSED_DIR / "features.parquet")
-chain_view = read_parquet_safe(PROCESSED_DIR / "chain_tvl_view.parquet")
-proto = read_parquet_safe(PROCESSED_DIR / "defi_protocol_tvl.parquet")
-stables = read_parquet_safe(PROCESSED_DIR / "stablecoins.parquet")
-
-if feats.empty:
-    st.error("Run the pipeline first.")
-    st.stop()
+feats = snapshot.table("features", required=True)
+chain_view = snapshot.table("chain_tvl_view")
+proto = snapshot.table("defi_protocol_tvl")
+stables = snapshot.table("stablecoins")
 
 render_sidebar_context(
     "Liquidity signal",

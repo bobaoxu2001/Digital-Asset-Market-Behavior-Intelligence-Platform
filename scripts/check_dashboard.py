@@ -1,4 +1,5 @@
 """Run the dashboard against bundled data without a server or external APIs."""
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,7 +15,7 @@ from streamlit.testing.v1.local_script_runner import LocalScriptRunner
 from src import config
 
 
-def check_page(page: Path) -> None:
+def run_page(page: Path):
     # AppTest initializes widget state on the caller thread. Use its local
     # runner directly so all Streamlit calls have a script context.
     runner = LocalScriptRunner(
@@ -22,7 +23,11 @@ def check_page(page: Path) -> None:
         SafeSessionState(SessionState(), lambda: None),
         PagesManager(str(page), ScriptCache(), setup_watcher=False),
     )
-    tree = runner.run(timeout=60)
+    return runner.run(timeout=60)
+
+
+def check_page(page: Path) -> None:
+    tree = run_page(page)
     for issue in [*tree.exception, *tree.error, *tree.warning]:
         raise RuntimeError(f"{page.name}: {issue.value}")
     if not any("bundled sample data" in item.value for item in tree.sidebar.info):
@@ -34,6 +39,11 @@ def check_page(page: Path) -> None:
     )
     if not tree.get("plotly_chart") and not limited:
         raise RuntimeError(f"{page.name}: expected a rendered chart")
+    if page.name == "app.py":
+        if len(tree.get("plotly_chart")) != 4 or len(tree.metric) != 7:
+            raise RuntimeError("Expected four charts and seven snapshot metrics on the home page")
+        if not any("Bundled sample as of" in text.value for text in tree.caption):
+            raise RuntimeError("Missing data date")
     print(f"[ok] {page.name}")
 
 
@@ -51,11 +61,34 @@ def main() -> None:
             uploaded_file_manager=MemoryUploadedFileManager("/upload"),
         )
     )
-    # This standalone process owns AppTest's temporary workspace. Close it
-    # explicitly so the sample copies never touch local pipeline outputs.
-    with app_test.TMP_DIR as tmp, patch.object(config, "PROCESSED_DIR", Path(tmp) / "processed"):
-        for page in [home, *pages]:
-            check_page(page)
+    with app_test.TMP_DIR as tmp, patch.dict(os.environ, {"DASHBOARD_USE_SAMPLE": "0"}):
+        processed = Path(tmp) / "processed"
+        with patch.object(config, "PROCESSED_DIR", processed):
+            for page in [home, *pages]:
+                check_page(page)
+            if processed.exists():
+                raise RuntimeError("A dashboard render wrote into the pipeline directory")
+
+            # An interrupted legacy bootstrap must not poison the shared cache.
+            processed.mkdir()
+            (processed / ".sample_mode").touch()
+            check_page(home)
+            print("[ok] recovery from an interrupted sample copy")
+
+            # An unreadable local snapshot must stay distinct from bundled data.
+            (processed / ".sample_mode").unlink()
+            features = processed / "features.parquet"
+            features.write_bytes(b"incomplete")
+            failed = run_page(home)
+            if failed.exception or len(failed.error) != 1 or failed.sidebar.info:
+                raise RuntimeError("Expected a controlled local data error without sample fallback")
+            if not any(button.label == "Retry loading data" for button in failed.button):
+                raise RuntimeError("Expected a retry control")
+            features.write_bytes((config.SAMPLE_DIR / "features_sample.parquet").read_bytes())
+            recovered = run_page(home)
+            if recovered.exception or recovered.error or len(recovered.get("plotly_chart")) != 4:
+                raise RuntimeError("Corrected local data was not picked up on retry")
+            print("[ok] recovery after a failed snapshot read")
 
 
 if __name__ == "__main__":

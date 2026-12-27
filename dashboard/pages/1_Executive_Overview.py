@@ -21,27 +21,19 @@ from dashboard.components.layout import (
     render_page_header,
     render_sidebar_context,
 )
-from src.config import PROCESSED_DIR
-from src.utils.demo_data import ensure_processed_data
-from src.utils.io import read_json_safe, read_parquet_safe
-
-# Cloud bootstrap: stage bundled sample parquets if the full pipeline has never run.
-ensure_processed_data()
+from dashboard.components.snapshot import current_snapshot
 
 st.set_page_config(page_title="Executive Overview", layout="wide")
 apply_institutional_theme()
-render_sample_mode_banner()
+snapshot = current_snapshot()
+render_sample_mode_banner(snapshot)
 render_page_header(
     "Executive Overview",
     "A first-screen market read: regime, drawdown, sentiment, cross-asset participation, and liquidity stress.",
 )
 
-feats = read_parquet_safe(PROCESSED_DIR / "features.parquet")
-summary = read_json_safe(PROCESSED_DIR / "behavior_summary.json") or {}
-
-if feats.empty:
-    st.error("Run the pipeline first: `make ingest && make features && make analysis`.")
-    st.stop()
+feats = snapshot.table("features", required=True)
+summary = snapshot.summary()
 
 all_assets = sorted(feats["asset"].unique())
 default_assets = [a for a in ["BTC", "ETH", "SOL"] if a in all_assets] or all_assets[:3]
