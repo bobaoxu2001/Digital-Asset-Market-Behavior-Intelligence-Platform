@@ -35,6 +35,19 @@ def quick_demo(page, offline):
     assert not errors, errors
 
 
+def check_event_pages(frame):
+    """Check the historical study independently of the smaller chart snapshot."""
+    frame.get_by_role("link", name=re.compile("Sentiment and Event Reaction", re.I)).click(timeout=15000)
+    expect(frame.get_by_text("Event reaction: Ethereum Pectra upgrade", exact=False).first).to_be_visible(timeout=30000)
+    expect(frame.get_by_text("No selected events overlap", exact=False).first).to_be_visible(timeout=15000)
+    metric = frame.locator('[data-testid="stMetric"]').filter(has_text="[t, +7] return")
+    expect(metric).to_contain_text("+6.5%", timeout=15000)
+    frame.get_by_role("link", name=re.compile("Strategy Insights", re.I)).click(timeout=15000)
+    expect(frame.get_by_text("Scored 414 of 414", exact=False).first).to_be_visible(timeout=30000)
+    expect(frame.get_by_text("Protocol Upgrade events have the highest mean impact score (1.44)", exact=False).first).to_be_visible(timeout=30000)
+    print("Verified the archived BTC event return and complete event-impact ranking")
+
+
 def streamlit(page):
     page.goto(APP, wait_until="commit", timeout=40000)
     deadline = time.monotonic() + 130
@@ -58,6 +71,7 @@ def streamlit(page):
             expect(plots).to_have_count(4, timeout=30000)
             for plot in plots.all():
                 expect(plot.locator(".main-svg").first).to_be_visible(timeout=10000)
+            check_event_pages(frame)
             return
         page.wait_for_timeout(500)
     raise AssertionError("Full demo did not finish rendering")

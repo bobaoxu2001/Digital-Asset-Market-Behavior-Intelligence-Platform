@@ -56,7 +56,7 @@ A multi-source intelligence platform that fuses price, volatility, breadth, sent
 
 > **1. Sentiment lags price by approximately one day across all tracked assets.** Peak |corr| between daily change in Fear & Greed and asset return occurs at **lag = −1** for every asset in the sample (BTC +0.65, ETH +0.55, SOL +0.49). The implication is that Fear & Greed is best used as a confirming indicator, not as a forward-looking signal.
 
-> **2. Event categories differ materially in short-window market reaction.** Mean event-impact ranking: Protocol Upgrade 1.44, Exchange 0.86, Regulation 0.74, Exploit 0.62, Macro Shock 0.51, FOMC 0.42, CPI 0.37, ETF 0.22. ETF and CPI events showed lower average short-window impact in this sample, likely because many were anticipated before the event date or close to consensus expectations. This does not mean those events are unimportant; it means the measured event-window surprise was smaller.
+> **2. Short-window impact varied across historical event categories.** Average scores were 1.44 for Protocol Upgrade, 0.86 for Exchange, 0.74 for Regulation, 0.63 for Exploit, 0.51 for Macro Shock, 0.42 for FOMC, 0.37 for CPI and 0.22 for ETF. These descriptive averages cannot identify why a category moved or predict a future reaction.
 
 > **3. Regime labels carry economically meaningful information.** For BTC, *Momentum* and *Event-driven* days produced the bulk of upside in the sample; *Calm* days showed negative average performance; *Risk-off* and *Liquidity Stress* days were flat-to-negative. Regimes separate behavior — they are not noise.
 
@@ -81,7 +81,13 @@ Regime ribbon overlaid on price, realized-volatility curves, trailing volatility
 ![Market Regime and Volatility](assets/screenshots/market_regime_volatility.png)
 
 ### Page 3 — Sentiment and Event Reaction
-Sentiment vs price (dual axis), rolling 30-day sentiment-return correlation, curated-events overlay, lead-lag CCF, and per-event reaction anatomy for `[-1,+1]`, `[-3,+3]`, `[-7,+7]`, and post-event drift.
+Select an asset and event type to compare sentiment with price and inspect the historical reaction for a dated event. Markers appear only where the price chart covers the calendar.
+
+**Coverage of the bundled demo**
+
+- The daily chart spans 2025-05-08 to 2026-05-08. The historical study covers 46 events from 2023-02-01 to 2025-05-07 for nine assets. Recalculating those events from the chart alone would leave the event dates uncovered.
+- The 414 study rows come from the [original public archive](https://github.com/bobaoxu2001/Digital-Asset-Market-Behavior-Intelligence-Platform/blob/6b4ab724998e4616f6fe991f290ee3c6ee03f7a1/data/sample/event_study_sample.parquet). The calendar keys and scores match the archive. Day +3 to +7 drift is the difference between the archived seven-day and three-day cumulative log returns. Symmetric three-day and seven-day windows were absent in the archive and display as N/A.
+- A fresh local study requires both exact endpoint prices for each return and five daily returns on each side to estimate the volatility ratio. The impact ranking omits rows missing either component and retains genuine zeros. Run `python -m pytest tests/test_event_coverage.py -q` to verify the sample and missing-data cases.
 
 ![Sentiment and Event Reaction](assets/screenshots/sentiment_event_reaction.png)
 
@@ -96,7 +102,7 @@ BTC native on-chain (Blockchain.com Charts) and ETH activity proxy (DeFiLlama-de
 ![On-chain Activity](assets/screenshots/onchain_activity.png)
 
 ### Page 6 — Strategy Insights
-Top-ten most impactful events, event-type by asset heatmap, majors-vs-DeFi beta rotation, market breadth, regime-conditional return distributions, and a structured *What happened / Why it matters / What to monitor next* panel. The page includes a *Methodology note* expander on the impact score and non-causal interpretation.
+Top ten event and asset pairs by impact, event-type by asset heatmap, majors-vs-DeFi beta rotation, market breadth, regime-conditional return distributions, and a structured *What happened / Why it matters / What to monitor next* panel. The page includes a *Methodology note* expander on the impact score and non-causal interpretation.
 
 ![Strategy Insights](assets/screenshots/strategy_insights.png)
 

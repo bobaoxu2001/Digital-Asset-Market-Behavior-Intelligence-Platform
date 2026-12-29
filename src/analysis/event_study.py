@@ -10,7 +10,7 @@ Columns include:
     sentiment_pre, sentiment_post, sentiment_shift,
     tvl_pre, tvl_post, tvl_change_pct,
     onchain_pre, onchain_post, onchain_shift,
-    impact_score   -- composite |ret_t_t7| z-scaled + |vol_ratio-1| z-scaled
+    impact_score   -- |ret_t_t7| + max(vol_ratio - 1, 0), only for fully scored rows
 """
 from __future__ import annotations
 
@@ -31,10 +31,36 @@ def _window_slice(df: pd.DataFrame, event_date: pd.Timestamp, lo: int, hi: int) 
 
 def _ret_between(asset_df: pd.DataFrame, event_date: pd.Timestamp, lo: int, hi: int) -> float:
     """Cumulative log return from t+lo close to t+hi close."""
-    sub = _window_slice(asset_df, event_date, lo, hi).sort_values("date")
-    if len(sub) < 2:
+    start = event_date + pd.Timedelta(days=lo)
+    end = event_date + pd.Timedelta(days=hi)
+    prices = asset_df.loc[asset_df["date"].isin([start, end]), ["date", "price"]]
+    # A shorter observed interval is not a return over the requested dates.
+    if len(prices) != 2 or prices["date"].duplicated().any():
         return np.nan
-    return float(np.log(sub["price"].iloc[-1] / sub["price"].iloc[0]))
+    first, last = prices.sort_values("date")["price"]
+    if pd.isna(first) or pd.isna(last) or not (0 < first < np.inf and 0 < last < np.inf):
+        return np.nan
+    return float(np.log(last) - np.log(first))
+
+
+def impact_scores(study: pd.DataFrame) -> pd.Series:
+    """Preserve observed zero reactions and exclude missing components."""
+    returns = study["ret_t_t7"]
+    ratio = study["vol_ratio"]
+    valid = np.isfinite(returns) & np.isfinite(ratio) & (ratio >= 0)
+    return (returns.abs() + (ratio - 1).clip(lower=0)).where(valid)
+
+
+def impact_by_type(study: pd.DataFrame) -> pd.DataFrame:
+    return study.pivot_table(
+        index="event_type", columns="asset", values="impact_score", aggfunc="mean"
+    ).reset_index()
+
+
+def _window_volatility(rows: pd.DataFrame) -> float:
+    if len(rows) != 5 or rows["date"].nunique() != 5 or not np.isfinite(rows["log_return"]).fillna(False).all():
+        return np.nan
+    return float(rows["log_return"].std() * np.sqrt(365))
 
 
 def study_event(event: pd.Series, asset_df: pd.DataFrame, sent: pd.DataFrame, liq: pd.DataFrame, onchain: pd.DataFrame) -> dict:
@@ -51,8 +77,8 @@ def study_event(event: pd.Series, asset_df: pd.DataFrame, sent: pd.DataFrame, li
     ret_t_t7 = _ret_between(asset_df, ed, 0, 7)
     post_event_drift_3_7 = _ret_between(asset_df, ed, 3, 7)
 
-    vol_pre = pre["log_return"].std() * np.sqrt(365) if len(pre) > 1 else np.nan
-    vol_post = post["log_return"].std() * np.sqrt(365) if len(post) > 1 else np.nan
+    vol_pre = _window_volatility(pre)
+    vol_post = _window_volatility(post)
     vol_ratio = (vol_post / vol_pre) if (vol_pre and not np.isnan(vol_pre) and vol_pre > 0) else np.nan
 
     volume_pre = pre["volume"].mean() if not pre.empty else np.nan
@@ -138,17 +164,16 @@ def main() -> pd.DataFrame:
     es = pd.DataFrame(rows)
 
     # Composite impact score: |ret_t_t7| + max(0, vol_ratio - 1)
-    es["impact_score"] = es["ret_t_t7"].abs().fillna(0) + (es["vol_ratio"].fillna(1) - 1).clip(lower=0)
+    es["impact_score"] = impact_scores(es)
     out = PROCESSED_DIR / "event_study.parquet"
     write_parquet(es, out)
     log.info("Event study: %d rows -> %s", len(es), out)
 
-    # Top-10 most impactful overall
-    top10 = es.sort_values("impact_score", ascending=False).head(20)
-    write_parquet(top10, PROCESSED_DIR / "event_study_top.parquet")
+    top = es.dropna(subset=["impact_score"]).nlargest(20, "impact_score")
+    write_parquet(top, PROCESSED_DIR / "event_study_top.parquet")
 
     # Event-type x asset pivot of mean impact
-    pivot = es.pivot_table(index="event_type", columns="asset", values="impact_score", aggfunc="mean").reset_index()
+    pivot = impact_by_type(es)
     write_parquet(pivot, PROCESSED_DIR / "event_study_typeasset.parquet")
     return es
 

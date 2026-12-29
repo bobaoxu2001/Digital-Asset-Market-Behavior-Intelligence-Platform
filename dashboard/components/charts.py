@@ -292,7 +292,7 @@ def event_impact_bar(es: pd.DataFrame, top_n: int = 10) -> go.Figure:
     d = es.sort_values("impact_score", ascending=False).head(top_n).copy()
     d["label"] = d["event_name"].str.slice(0, 50) + " — " + d["asset"]
     fig = go.Figure(go.Bar(x=d["impact_score"], y=d["label"], orientation="h", marker_color="#9270CA"))
-    fig.update_layout(title=f"Top {top_n} events by impact score (directional move + vol expansion)",
+    fig.update_layout(title=f"Top {len(d)} event and asset pairs by impact score",
                       template="plotly_dark", height=420, margin=dict(l=10, r=10, t=40, b=10), yaxis=dict(autorange="reversed"))
     return fig
 

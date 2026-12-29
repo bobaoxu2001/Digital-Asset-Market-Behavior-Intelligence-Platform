@@ -143,22 +143,25 @@ def sentiment_insight(lead_lag: pd.DataFrame, asset: str) -> str:
 
 
 def sentiment_takeaway(features: pd.DataFrame, lead_lag: pd.DataFrame, asset: str) -> tuple[str, str, str]:
-    d = lead_lag[lead_lag["asset"] == asset].copy()
-    corr_text = "N/A"
-    lag_text = "N/A"
-    if not d.empty:
+    d = lead_lag[lead_lag["asset"] == asset].dropna(subset=["corr", "lag"]) if not lead_lag.empty else lead_lag
+    latest = features[features["asset"] == asset].sort_values("date")
+    rolling = latest.iloc[-1].get("sentiment_return_corr_30d") if not latest.empty else None
+    latest_corr = f"{rolling:+.2f}" if pd.notna(rolling) else "N/A"
+    if d.empty:
+        peak = f"No lead–lag estimate is available for {asset}."
+        why = "There is insufficient evidence to assess timing."
+    else:
         best = d.loc[d["corr"].abs().idxmax()]
-        lag_text = f"{int(best['lag'])}d"
-        corr_text = f"{float(best['corr']):+.2f}"
-    latest_corr = "N/A"
-    if "sentiment_return_corr_30d" in features.columns:
-        f = features[features["asset"] == asset].sort_values("date")
-        s = f["sentiment_return_corr_30d"].dropna()
-        if not s.empty:
-            latest_corr = f"{s.iloc[-1]:+.2f}"
-    what = f"Peak sample lead-lag correlation is {corr_text} at lag {lag_text}; latest rolling 30d sentiment-return correlation is {latest_corr}."
-    why = "Fear & Greed behaves more like a confirmation layer than a clean forward signal, which is useful for regime interpretation but weak as standalone alpha."
-    monitor = "Look for sentiment confirmation after sharp return moves, and be skeptical when sentiment diverges from liquidity and breadth."
+        lag = int(best["lag"])
+        peak = f"{asset} peak correlation is {best['corr']:+.2f} at lag {lag}d."
+        if lag < 0:
+            why = "Sentiment changes follow price movements at the strongest observed lag."
+        elif lag > 0:
+            why = "Sentiment changes precede price movements at the strongest observed lag."
+        else:
+            why = "The strongest relationship occurs on the same day."
+    what = f"{peak} Latest rolling 30d sentiment-return correlation is {latest_corr}."
+    monitor = "Check the relationship on a separate period before drawing any predictive conclusions."
     return what, why, monitor
 
 
@@ -246,7 +249,7 @@ def strategy_insight(es: pd.DataFrame, regime_cond: pd.DataFrame) -> str:
 
 def strategy_takeaway(es: pd.DataFrame, regime_cond: pd.DataFrame, features: pd.DataFrame | None = None) -> tuple[str, str, str]:
     if es.empty:
-        return ("Event-study output is unavailable.", "The strategy page depends on event reactions and regime-conditioned returns.", "Run `make analysis` after feature generation.")
+        return ("No event windows have complete impact scores.", "The strategy page depends on event reactions and regime-conditioned returns.", "Run `make analysis` after feature generation.")
     by_type = es.groupby("event_type")["impact_score"].mean().sort_values(ascending=False)
     top_type = by_type.index[0]
     top_val = by_type.iloc[0]

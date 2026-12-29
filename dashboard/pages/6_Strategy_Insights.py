@@ -17,6 +17,7 @@ from dashboard.components.insights import strategy_takeaway
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
 from dashboard.components.snapshot import current_snapshot
+from src.analysis.event_study import impact_by_type, impact_scores
 
 st.set_page_config(page_title="Strategy Insights", layout="wide")
 apply_institutional_theme()
@@ -35,14 +36,14 @@ with st.expander("Methodology note — impact score and non-causal interpretatio
         "does not drive the ranking.\n\n"
         "**Interpretation.** These figures are short-window market reactions associated with each event "
         "category. They are descriptive, not strict causal estimates: other contemporaneous information "
-        "may have moved markets in the same window. ETF and CPI events show lower average short-window "
-        "impact in this sample, likely because many were anticipated before the event date or close to "
-        "consensus expectations — that does not mean those events are unimportant; it means the measured "
-        "event-window surprise was smaller."
+        "may have moved markets in the same window. A score requires both the seven-day log return "
+        "and the volatility ratio. Missing observations are excluded from rankings."
     )
 
-es = snapshot.table("event_study", required=True)
-typeasset = snapshot.table("event_study_typeasset")
+study = snapshot.table("event_study")
+es = pd.DataFrame()
+if not study.empty:
+    es = study.assign(impact_score=impact_scores(study)).dropna(subset=["impact_score"])
 regime_cond = snapshot.table("regime_conditional")
 feats = snapshot.table("features", required=True)
 
@@ -55,25 +56,32 @@ render_sidebar_context(
     ],
 )
 
-st.subheader("Top 10 most impactful events")
-st.plotly_chart(event_impact_bar(es, top_n=10), width="stretch")
-
-col1, col2 = st.columns(2)
-with col1:
-    st.subheader("Event-type x asset impact heatmap")
-    st.plotly_chart(event_type_heatmap(typeasset), width="stretch")
-with col2:
-    st.subheader("Mean impact by event type")
-    by_type = es.groupby("event_type")["impact_score"].mean().sort_values(ascending=False).reset_index()
-    fig = go.Figure(go.Bar(x=by_type["event_type"], y=by_type["impact_score"], marker_color="#9270CA"))
-    fig.update_layout(
-        template="plotly_dark",
-        height=420,
-        margin=dict(l=10, r=10, t=10, b=10),
-        xaxis_title=None,
-        yaxis_title="Mean impact score",
+if es.empty:
+    st.info("No event windows have both return and volatility coverage. Rankings are unavailable.")
+else:
+    st.caption(
+        f"Event dates {es.event_date.min().date()} to {es.event_date.max().date()}. "
+        f"Scored {len(es)} of {len(study)} event and asset pairs."
     )
-    st.plotly_chart(fig, width="stretch")
+    st.subheader("Top event and asset pairs by impact")
+    st.plotly_chart(event_impact_bar(es, top_n=10), width="stretch")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.subheader("Event-type x asset impact heatmap")
+        st.plotly_chart(event_type_heatmap(impact_by_type(es)), width="stretch")
+    with col2:
+        st.subheader("Mean impact by event type")
+        by_type = es.groupby("event_type")["impact_score"].mean().sort_values(ascending=False).reset_index()
+        fig = go.Figure(go.Bar(x=by_type["event_type"], y=by_type["impact_score"], marker_color="#9270CA"))
+        fig.update_layout(
+            template="plotly_dark",
+            height=420,
+            margin=dict(l=10, r=10, t=10, b=10),
+            xaxis_title=None,
+            yaxis_title="Mean impact score",
+        )
+        st.plotly_chart(fig, width="stretch")
 
 col1, col2 = st.columns(2)
 with col1:

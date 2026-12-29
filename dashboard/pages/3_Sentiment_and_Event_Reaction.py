@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 
 from dashboard.components.charts import lead_lag_chart, sentiment_corr_chart, sentiment_price_chart
 from dashboard.components.insights import sentiment_takeaway
-from dashboard.components.kpis import fmt_pct, kpi_row
+from dashboard.components.kpis import fmt_int, fmt_pct, fmt_signed, kpi_row
 from dashboard.components.banner import render_sample_mode_banner
 from dashboard.components.layout import apply_institutional_theme, render_analyst_takeaway, render_page_header, render_sidebar_context
 from dashboard.components.snapshot import current_snapshot
@@ -36,9 +36,8 @@ with st.expander("Methodology note — how to read the lead-lag chart"):
         "with return at *t+lag*).\n"
         "- **Negative lag** means sentiment *lags* return — sentiment is reacting to recent realized "
         "price action.\n\n"
-        "Across all tracked assets the peak |correlation| occurs at **lag = −1**. This describes the "
-        "Fear & Greed proxy, which is constructed to weight recent price action heavily; it is not "
-        "predictive alpha and there is no look-ahead in the underlying features."
+        "The peak is a descriptive association for the selected asset. The number of paired "
+        "observations may differ from the price chart because the archive contains longer history."
     )
 
 feats = snapshot.table("features", required=True)
@@ -59,57 +58,76 @@ with st.sidebar:
     asset = st.selectbox("Asset", [a for a in ["BTC", "ETH", "SOL"] if a in all_assets] + [a for a in all_assets if a not in ("BTC", "ETH", "SOL")])
     event_types = ["(all)"] + (sorted(events["event_type"].dropna().unique().tolist()) if not events.empty else [])
     selected_type = st.selectbox("Event type", event_types)
-    if not events.empty:
-        evnames = events.sort_values("date", ascending=False)["event_name"].tolist()
-        focus_event = st.selectbox("Focus event for anatomy chart", ["(none)"] + evnames)
+    selected = events
+    if selected_type != "(all)":
+        selected = events[events["event_type"] == selected_type]
+    if not selected.empty:
+        selected = selected.sort_values("date", ascending=False)
+        choices = {
+            f"{row.date.date()} · {row.event_name}": row
+            for row in selected.itertuples(index=False)
+        }
+        focus_event = choices[st.selectbox("Focus event", list(choices))]
     else:
-        focus_event = "(none)"
+        focus_event = None
 
-cur_fng = feats.sort_values("date").iloc[-1]
+df = feats[feats["asset"] == asset].sort_values("date")
+cur_fng = df.iloc[-1]
 items = [
-    ("Fear & Greed", str(int(cur_fng.get("sentiment_score") or 0))),
+    ("Fear & Greed", fmt_int(cur_fng.get("sentiment_score"))),
     ("Sentiment label", str(cur_fng.get("sentiment_label", "—"))),
-    ("7d sentiment shift", f"{(cur_fng.get('sentiment_7d_change') or 0):+.0f}"),
+    ("7d sentiment shift", fmt_signed(cur_fng.get("sentiment_7d_change"), 0)),
 ]
-if not ll.empty:
-    d = ll[ll["asset"] == asset]
-    if not d.empty:
-        best = d.loc[d["corr"].abs().idxmax()]
-        items.append(("Sentiment lead/lag (best |r|)", f"lag {int(best['lag'])}d  r={best['corr']:+.2f}"))
-if "sentiment_return_corr_30d" in feats.columns:
-    s = feats[feats["asset"] == asset].sort_values("date")["sentiment_return_corr_30d"].dropna()
-    if not s.empty:
-        items.append(("Rolling corr 30d", f"{s.iloc[-1]:+.2f}"))
+correlations = ll[ll["asset"] == asset].dropna(subset=["corr", "lag"]) if not ll.empty else ll
+if not correlations.empty:
+    best = correlations.loc[correlations["corr"].abs().idxmax()]
+    items.append(("Sentiment lead/lag (best |r|)", f"lag {int(best['lag'])}d  r={best['corr']:+.2f}"))
+items.append(("Rolling corr 30d", fmt_signed(cur_fng.get("sentiment_return_corr_30d"))))
 kpi_row(items)
 
-st.plotly_chart(sentiment_price_chart(feats, asset), width="stretch")
-st.plotly_chart(sentiment_corr_chart(feats, asset), width="stretch")
+if "sentiment_score" in df and df["sentiment_score"].notna().any():
+    st.plotly_chart(sentiment_price_chart(feats, asset), width="stretch")
+else:
+    st.info("Sentiment history is unavailable for this asset.")
+if "sentiment_return_corr_30d" in df and df["sentiment_return_corr_30d"].notna().any():
+    st.plotly_chart(sentiment_corr_chart(feats, asset), width="stretch")
 
-# Event markers overlaid on price
-if not events.empty:
-    df = feats[feats["asset"] == asset].sort_values("date")
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=df["date"], y=df["price"], mode="lines", name=f"{asset} Price", line=dict(color="white")))
-    ev = events.copy()
-    if selected_type != "(all)":
-        ev = ev[ev["event_type"] == selected_type]
-    # join price for marker y-coord
-    ev = ev.merge(df[["date", "price"]], on="date", how="left").dropna(subset=["price"])
-    if not ev.empty:
+if focus_event is not None:
+    st.subheader(f"Event reaction: {focus_event.event_name}")
+    st.caption(
+        f"{asset} · {focus_event.date.date()} · {focus_event.event_type}. "
+        "Returns are cumulative log returns shown as percentages."
+    )
+    # Calendar coverage and the smaller daily chart snapshot can differ.
+    ev = selected.merge(df[["date", "price"]], on="date", how="inner").dropna(subset=["price"])
+    if ev.empty:
+        st.info(
+            f"No selected events overlap the {asset} chart from {df.date.min().date()} "
+            f"to {df.date.max().date()}. Event reactions use the historical study."
+        )
+    else:
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=df["date"], y=df["price"], mode="lines", name=f"{asset} Price", line=dict(color="white")))
         fig.add_trace(go.Scatter(
             x=ev["date"], y=ev["price"], mode="markers",
             marker=dict(size=10, color="#F6BD16", line=dict(color="white", width=1)),
             text=ev["event_name"], hovertemplate="%{text}<br>%{x|%Y-%m-%d}<extra></extra>",
             name="Events",
         ))
-    fig.update_layout(template="plotly_dark", height=380, title=f"{asset}: events overlay", margin=dict(l=10, r=10, t=40, b=10))
-    st.plotly_chart(fig, width="stretch")
+        fig.update_layout(template="plotly_dark", height=380, title=f"{asset}: events overlay", margin=dict(l=10, r=10, t=40, b=10))
+        st.plotly_chart(fig, width="stretch")
 
-# Selected event reaction "anatomy"
-if focus_event != "(none)" and not es.empty:
-    sub = es[(es["event_name"] == focus_event) & (es["asset"] == asset)]
-    if not sub.empty:
-        st.subheader(f"Event reaction: {focus_event}")
+    sub = es
+    if not es.empty:
+        sub = es[
+            (es["event_name"] == focus_event.event_name)
+            & (es["event_type"] == focus_event.event_type)
+            & (es["event_date"] == focus_event.date)
+            & (es["asset"] == asset)
+        ]
+    if len(sub) != 1:
+        st.info("No unique study result is available for this event and asset.")
+    else:
         row = sub.iloc[0]
         cols = st.columns(3)
         cols[0].metric("[-1, +1] return", fmt_pct(row["ret_pre1_post1"]))
@@ -121,7 +139,13 @@ if focus_event != "(none)" and not es.empty:
         cols[2].metric("Post-event drift [+3,+7]", fmt_pct(row.get("post_event_drift_3_7")))
         st.caption(f"Post/pre volatility ratio: {row['vol_ratio']:.2f}" if pd.notna(row["vol_ratio"]) else "Post/pre volatility ratio: N/A")
 
-if not ll.empty:
-    st.plotly_chart(lead_lag_chart(ll, asset), width="stretch")
+        if pd.isna(row.get("ret_pre3_post3")) or pd.isna(row.get("ret_pre7_post7")):
+            st.caption("N/A means this window has no recorded return. It is excluded from comparisons.")
+
+if not correlations.empty:
+    st.caption(f"Peak correlation uses {fmt_int(best.get('n'))} paired observations.")
+    st.plotly_chart(lead_lag_chart(correlations, asset), width="stretch")
+else:
+    st.info("No lead–lag estimates are available for this asset.")
 
 render_analyst_takeaway(*sentiment_takeaway(feats, ll, asset))
